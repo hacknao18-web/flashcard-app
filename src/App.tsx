@@ -9,7 +9,6 @@ import {
   Pause,
   RotateCcw,
   ChevronLeft,
-  ChevronRight,
   Check,
   X,
   Moon,
@@ -30,6 +29,8 @@ import {
   PenLine,
   ClipboardCheck,
   GraduationCap,
+  Brush,
+  Flame,
 } from 'lucide-react';
 import {
   COURSES,
@@ -37,15 +38,28 @@ import {
   getCardsForDeck,
   type CourseInfo,
   type StudyDeck,
+  type VocabCard,
 } from './data/vocabStore';
 import { speakText, subscribeSpeechState, stopSpeaking } from './utils/speech';
+import {
+  loadSrsStore,
+  saveSrsStore,
+  reviewCardInSrs,
+  clearMistakeRecord,
+  isCardDueNow,
+  formatNextIntervalLabel,
+  type SrsRating,
+  type SrsStoreMap,
+} from './utils/srsEngine';
 import QuizMode from './components/QuizMode';
 import MatchMode from './components/MatchMode';
 import WriteMode from './components/WriteMode';
 import TestMode from './components/TestMode';
+import SmartReviewMode from './components/SmartReviewMode';
+import StrokeOrderModal from './components/StrokeOrderModal';
 
 type CardStatus = 'learning' | 'known';
-type StudyMode = 'flashcards' | 'quiz' | 'match' | 'write' | 'test';
+type StudyMode = 'flashcards' | 'quiz' | 'match' | 'write' | 'test' | 'smart-review';
 type FlipAudioMode = 'front-only' | 'both-zh-vi' | 'both-zh-repeat' | 'off';
 
 export default function App() {
@@ -59,8 +73,31 @@ export default function App() {
   const [activeCourseId, setActiveCourseId] = useState<CourseInfo['id']>('dn3');
   const [activeDeckId, setActiveDeckId] = useState<StudyDeck['id']>('dn3-b1');
 
-  // 5 Quizlet Ecosystem Study Modes
+  // 6 Study Modes (including Group 2 Smart Review & Mistake Bank)
   const [studyMode, setStudyMode] = useState<StudyMode>('flashcards');
+
+  // Optional custom targeted card subset (e.g., launched from Mistake Bank or Due SRS Queue!)
+  const [targetedCards, setTargetedCards] = useState<VocabCard[] | null>(null);
+  const [targetedLabel, setTargetedLabel] = useState<string>('');
+
+  // Stroke Order Modal target card
+  const [strokeModalCard, setStrokeModalCard] = useState<VocabCard | null>(null);
+
+  // Spaced Repetition & Mistake Bank Store
+  const [srsStore, setSrsStore] = useState<SrsStoreMap>(() => loadSrsStore());
+
+  useEffect(() => {
+    saveSrsStore(srsStore);
+  }, [srsStore]);
+
+  // Toggle between 2-button Quizlet ("Đang học / Đã thuộc") vs 4-button Anki/SRS ("Quên / Khó / Nhớ / Dễ")
+  const [useFourGradeSrs, setUseFourGradeSrs] = useState<boolean>(() => {
+    return localStorage.getItem('vocaflip_srs_4btn') === 'true';
+  });
+
+  useEffect(() => {
+    localStorage.setItem('vocaflip_srs_4btn', String(useFourGradeSrs));
+  }, [useFourGradeSrs]);
 
   // Live speaking animation state from Audio Engine 2.0
   const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
@@ -94,7 +131,7 @@ export default function App() {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isFlipped, setIsFlipped] = useState(false);
   const [isShuffled, setIsShuffled] = useState(false);
-  const [trackProgress, setTrackProgress] = useState(true);
+  const [trackProgress] = useState(true);
   const [swapSides, setSwapSides] = useState(false);
   const [showPinyin, setShowPinyin] = useState(true);
   const [onlyStarred, setOnlyStarred] = useState(false);
@@ -102,7 +139,6 @@ export default function App() {
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [isAutoPlaying, setIsAutoPlaying] = useState(false);
 
-  // Enhanced Flip Card Pronunciation Mode (Default: auto-pronounce Chinese on front + Vietnamese meaning on flip!)
   const [flipAudioMode, setFlipAudioMode] = useState<FlipAudioMode>(() => {
     const saved = localStorage.getItem('vocaflip_flip_audio') as FlipAudioMode | null;
     return saved || 'both-zh-vi';
@@ -113,7 +149,6 @@ export default function App() {
   const [shuffleSeed, setShuffleSeed] = useState(0);
   const [isCompletedView, setIsCompletedView] = useState(false);
 
-  // Persist user preferences
   useEffect(() => {
     localStorage.setItem('vocaflip_theme', darkMode ? 'dark' : 'light');
   }, [darkMode]);
@@ -129,6 +164,38 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('vocaflip_flip_audio', flipAudioMode);
   }, [flipAudioMode]);
+
+  // Unified handler to record both Quizlet status AND SRS + Mistake Bank!
+  const recordCardOutcome = useCallback(
+    (cardId: string, status: CardStatus, confusedWithCardId?: string) => {
+      setProgressMap((prev) => ({ ...prev, [cardId]: status }));
+      setSrsStore((prev) =>
+        reviewCardInSrs(
+          prev,
+          cardId,
+          status === 'known' ? 'good' : 'again',
+          confusedWithCardId
+        )
+      );
+    },
+    []
+  );
+
+  // All cards of active course (for course-wide SRS & Mistake Bank stats)
+  const activeCourseAllCards = useMemo(() => {
+    return getCardsForDeck(activeCourseId === 'dn3' ? 'dn3-all' : 'hsk6-u1-all');
+  }, [activeCourseId]);
+
+  const courseMistakeCount = useMemo(
+    () =>
+      activeCourseAllCards.filter((c) => (srsStore[c.id]?.wrongCount || 0) > 0).length,
+    [activeCourseAllCards, srsStore]
+  );
+
+  const courseDueCount = useMemo(() => {
+    const now = Date.now();
+    return activeCourseAllCards.filter((c) => isCardDueNow(srsStore[c.id], now)).length;
+  }, [activeCourseAllCards, srsStore]);
 
   // Decks belonging to active course
   const courseDecks = useMemo(
@@ -148,6 +215,10 @@ export default function App() {
 
   // Filtered & optionally shuffled deck for Flashcards
   const studyCards = useMemo(() => {
+    if (targetedCards && targetedCards.length > 0) {
+      return targetedCards;
+    }
+
     let list = [...deckBaseCards];
 
     if (categoryFilter !== 'ALL') {
@@ -173,6 +244,7 @@ export default function App() {
 
     return list;
   }, [
+    targetedCards,
     deckBaseCards,
     categoryFilter,
     onlyStarred,
@@ -183,8 +255,11 @@ export default function App() {
     progressMap,
   ]);
 
-  // Stable card pool for Quiz / Match / Write / Test (unaffected by live progress updates)
+  // Stable card pool for Quiz / Match / Write / Test
   const activeModeCards = useMemo(() => {
+    if (targetedCards && targetedCards.length > 0) {
+      return targetedCards;
+    }
     let list = [...deckBaseCards];
     if (categoryFilter !== 'ALL') {
       list = list.filter((c) => c.category === categoryFilter);
@@ -193,10 +268,12 @@ export default function App() {
       list = list.filter((c) => starredIds[c.id]);
     }
     return list.length >= 4 ? list : deckBaseCards;
-  }, [deckBaseCards, categoryFilter, onlyStarred, starredIds]);
+  }, [targetedCards, deckBaseCards, categoryFilter, onlyStarred, starredIds]);
 
   const selectCourse = (courseId: CourseInfo['id']) => {
     stopSpeaking();
+    setTargetedCards(null);
+    setTargetedLabel('');
     setActiveCourseId(courseId);
     const firstDeck = ALL_STUDY_DECKS.find((d) => d.courseId === courseId);
     if (firstDeck) {
@@ -212,6 +289,8 @@ export default function App() {
 
   const selectDeck = (deckId: StudyDeck['id']) => {
     stopSpeaking();
+    setTargetedCards(null);
+    setTargetedLabel('');
     setActiveDeckId(deckId);
     setCategoryFilter('ALL');
     setOnlyStillLearning(false);
@@ -230,22 +309,20 @@ export default function App() {
       studyMode !== 'flashcards' ||
       flipAudioMode === 'off' ||
       !currentCard ||
-      isCompletedView
+      isCompletedView ||
+      strokeModalCard !== null
     ) {
       return;
     }
 
-    // Determine which language is currently visible on the active face
     const showingMeaningSide = (!swapSides && isFlipped) || (swapSides && !isFlipped);
 
     if (!showingMeaningSide) {
-      // Showing Chinese Term Side -> Speak Mandarin
       const timer = setTimeout(() => {
         speakText(currentCard.hanzi, 'zh-CN', { rate: 0.88, tag: 'normal' });
       }, 180);
       return () => clearTimeout(timer);
     } else {
-      // Flipped to Vietnamese Meaning Side!
       if (flipAudioMode === 'both-zh-vi') {
         const timer = setTimeout(() => {
           speakText(currentCard.meaning, 'vi-VN', { rate: 1.05, tag: 'meaning' });
@@ -266,6 +343,7 @@ export default function App() {
     swapSides,
     currentCard,
     isCompletedView,
+    strokeModalCard,
   ]);
 
   // Auto-play slideshow timer
@@ -342,10 +420,29 @@ export default function App() {
   const markCard = useCallback(
     (status: CardStatus) => {
       if (!currentCard) return;
-      setProgressMap((prev) => ({
-        ...prev,
-        [currentCard.id]: status,
-      }));
+      recordCardOutcome(currentCard.id, status);
+      if (safeIndex < studyCards.length - 1) {
+        setIsFlipped(false);
+        setCurrentIndex(safeIndex + 1);
+      } else {
+        setIsCompletedView(true);
+        confetti({
+          particleCount: 85,
+          spread: 70,
+          origin: { y: 0.6 },
+        });
+      }
+    },
+    [currentCard, safeIndex, studyCards.length, recordCardOutcome]
+  );
+
+  const gradeCardSrs = useCallback(
+    (rating: SrsRating) => {
+      if (!currentCard) return;
+      const mappedStatus: CardStatus = rating === 'again' ? 'learning' : 'known';
+      setProgressMap((prev) => ({ ...prev, [currentCard.id]: mappedStatus }));
+      setSrsStore((prev) => reviewCardInSrs(prev, currentCard.id, rating));
+
       if (safeIndex < studyCards.length - 1) {
         setIsFlipped(false);
         setCurrentIndex(safeIndex + 1);
@@ -361,9 +458,9 @@ export default function App() {
     [currentCard, safeIndex, studyCards.length]
   );
 
-  // Flashcards keyboard shortcuts
+  // Flashcards keyboard shortcuts (including 'W' to open Stroke Order Modal!)
   useEffect(() => {
-    if (studyMode !== 'flashcards') return;
+    if (studyMode !== 'flashcards' || strokeModalCard !== null) return;
 
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
@@ -402,6 +499,9 @@ export default function App() {
       } else if (e.key.toLowerCase() === 'v' && currentCard) {
         e.preventDefault();
         speakText(currentCard.meaning, 'vi-VN', { rate: 1.05, tag: 'meaning' });
+      } else if (e.key.toLowerCase() === 'w' && currentCard) {
+        e.preventDefault();
+        setStrokeModalCard(currentCard);
       } else if (e.key.toLowerCase() === 's' && currentCard) {
         e.preventDefault();
         toggleStar(currentCard.id);
@@ -412,6 +512,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     studyMode,
+    strokeModalCard,
     handleFlip,
     handleNext,
     handlePrev,
@@ -422,7 +523,6 @@ export default function App() {
     toggleStar,
   ]);
 
-  // Deck statistics
   const activeDeckInfo =
     ALL_STUDY_DECKS.find((d) => d.id === activeDeckId) || ALL_STUDY_DECKS[0];
   const knownCountInDeck = deckBaseCards.filter((c) => progressMap[c.id] === 'known').length;
@@ -443,7 +543,6 @@ export default function App() {
     setIsCompletedView(false);
   };
 
-  // Term list below player filtered by search
   const filteredTermList = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     if (!q) return deckBaseCards;
@@ -460,11 +559,9 @@ export default function App() {
     if (!card) return null;
     return (
       <div className="flex flex-col items-center justify-center text-center px-6 sm:px-12 select-none">
-        {/* Line 1: Chinese Characters (Hanzi) */}
         <div className="font-hanzi text-4xl sm:text-6xl font-bold tracking-wide leading-tight mb-3 sm:mb-4">
           {card.hanzi}
         </div>
-        {/* Line 2: Pinyin */}
         {showPinyin ? (
           <div
             className={`text-xl sm:text-2xl font-medium tracking-normal ${
@@ -508,6 +605,12 @@ export default function App() {
       ? Math.round(((safeIndex + (isCompletedView ? 1 : 0)) / studyCards.length) * 100)
       : 0;
 
+  const nextIntervals = formatNextIntervalLabel(
+    currentCard ? srsStore[currentCard.id] : undefined
+  );
+
+  const smartBadgeCount = courseMistakeCount + courseDueCount;
+
   return (
     <div
       className={`min-h-screen transition-colors duration-200 ${
@@ -531,7 +634,7 @@ export default function App() {
               <div className="flex items-center gap-2">
                 <span className="font-extrabold text-lg tracking-tight">VocaFlip</span>
                 <span className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#4255ff]/20 text-[#7b89ff]">
-                  Quizlet Plus
+                  SRS + Hanzi
                 </span>
               </div>
               <p
@@ -539,12 +642,11 @@ export default function App() {
                   darkMode ? 'text-slate-400' : 'text-slate-500'
                 }`}
               >
-                Hệ thống học từ vựng Tiếng Trung & HSK 6 đa chế độ
+                Học từ vựng Tiếng Trung & HSK 6 thông minh
               </p>
             </div>
           </div>
 
-          {/* Course Switcher Pills in Header */}
           <div className="flex items-center gap-2">
             <div
               className={`hidden sm:flex items-center p-1 rounded-xl border ${
@@ -648,7 +750,7 @@ export default function App() {
             {courseDecks.map((deck) => {
               const cardsOfDeck = getCardsForDeck(deck.id);
               const known = cardsOfDeck.filter((c) => progressMap[c.id] === 'known').length;
-              const isActive = activeDeckId === deck.id;
+              const isActive = activeDeckId === deck.id && !targetedCards;
 
               return (
                 <button
@@ -708,12 +810,43 @@ export default function App() {
           </div>
         </section>
 
+        {/* Active Targeted Practice Banner (when launched from Mistake Bank / SRS Due) */}
+        {targetedCards && (
+          <div
+            className={`mb-5 px-4 py-3 rounded-2xl border-2 flex flex-wrap items-center justify-between gap-3 ${
+              darkMode
+                ? 'bg-rose-500/15 border-rose-400/40 text-rose-200'
+                : 'bg-rose-50 border-rose-300 text-rose-900'
+            }`}
+          >
+            <div className="text-xs sm:text-sm font-bold flex items-center gap-2">
+              <Flame className="w-4 h-4 text-rose-400" />
+              <span>
+                Đang luyện tập chuyên sâu: <strong>{targetedLabel}</strong> ({targetedCards.length}{' '}
+                từ)
+              </span>
+            </div>
+            <button
+              onClick={() => {
+                setTargetedCards(null);
+                setTargetedLabel('');
+                setCurrentIndex(0);
+              }}
+              className="px-3 py-1 rounded-lg bg-rose-500 text-white text-xs font-bold hover:bg-rose-600 transition cursor-pointer"
+            >
+              Thoát chế độ lọc riêng
+            </button>
+          </div>
+        )}
+
         {/* 2. DECK HEADER & GLOBAL FILTERS */}
         <section className="mb-4 flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 mb-1">
               <BookOpen className="w-5 h-5 text-[#4255ff]" />
-              <h1 className="text-xl sm:text-2xl font-extrabold">{activeDeckInfo.title}</h1>
+              <h1 className="text-xl sm:text-2xl font-extrabold">
+                {targetedCards ? targetedLabel : activeDeckInfo.title}
+              </h1>
             </div>
             <p className={`text-sm ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
               {activeDeckInfo.subtitle}
@@ -721,12 +854,12 @@ export default function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Filter by Category / Part of speech */}
             <div className="relative flex items-center">
               <Filter className="w-3.5 h-3.5 absolute left-3 pointer-events-none text-slate-400" />
               <select
                 value={categoryFilter}
                 onChange={(e) => {
+                  setTargetedCards(null);
                   setCategoryFilter(e.target.value);
                   setCurrentIndex(0);
                   setIsFlipped(false);
@@ -747,9 +880,9 @@ export default function App() {
               </select>
             </div>
 
-            {/* Starred Filter */}
             <button
               onClick={() => {
+                setTargetedCards(null);
                 setOnlyStarred((prev) => !prev);
                 setCurrentIndex(0);
                 setIsFlipped(false);
@@ -808,39 +941,51 @@ export default function App() {
           </div>
         </section>
 
-        {/* 3. QUIZLET 5-MODE ECOSYSTEM NAVIGATION BAR */}
-        <section className="mb-6 grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+        {/* 3. 6-MODE ECOSYSTEM NAVIGATION BAR (Group 1 + Group 2 SRS/Mistake Bank) */}
+        <section className="mb-6 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
           {(
             [
               {
                 id: 'flashcards',
                 label: 'Thẻ ghi nhớ',
-                sub: 'Lật & Phát âm',
+                sub: 'Lật & Nét viết',
                 icon: CreditCard,
+                badge: 0,
               },
               {
                 id: 'quiz',
                 label: 'Trắc nghiệm',
                 sub: 'Bẫy nhiễu cao',
                 icon: BrainCircuit,
+                badge: 0,
               },
               {
                 id: 'match',
                 label: 'Ghép thẻ',
                 sub: 'Đua tốc độ',
                 icon: Zap,
+                badge: 0,
               },
               {
                 id: 'write',
                 label: 'Gõ & Nghe viết',
                 sub: 'Chữ Hán / Pinyin',
                 icon: PenLine,
+                badge: 0,
               },
               {
                 id: 'test',
                 label: 'Kiểm tra',
                 sub: 'Đề tổng hợp',
                 icon: ClipboardCheck,
+                badge: 0,
+              },
+              {
+                id: 'smart-review',
+                label: 'Sổ tay & SRS',
+                sub: 'Từ hay sai & Ôn',
+                icon: Flame,
+                badge: smartBadgeCount,
               },
             ] as const
           ).map((mode) => {
@@ -854,7 +999,7 @@ export default function App() {
                   setStudyMode(mode.id);
                   setIsAutoPlaying(false);
                 }}
-                className={`p-3 rounded-2xl border-2 text-left transition-all cursor-pointer flex items-center gap-3 ${
+                className={`relative p-3 rounded-2xl border-2 text-left transition-all cursor-pointer flex items-center gap-2.5 ${
                   active
                     ? 'border-[#4255ff] bg-[#4255ff] text-white shadow-lg shadow-indigo-500/25'
                     : darkMode
@@ -863,9 +1008,11 @@ export default function App() {
                 }`}
               >
                 <div
-                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                  className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
                     active
                       ? 'bg-white/20 text-white'
+                      : mode.id === 'smart-review'
+                      ? 'bg-rose-500/15 text-rose-400'
                       : darkMode
                       ? 'bg-[#252a59] text-[#8f9bff]'
                       : 'bg-indigo-50 text-[#4255ff]'
@@ -874,7 +1021,7 @@ export default function App() {
                   <Icon className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <div className="font-extrabold text-xs sm:text-sm truncate">{mode.label}</div>
+                  <div className="font-extrabold text-xs truncate">{mode.label}</div>
                   <div
                     className={`text-[10px] truncate ${
                       active ? 'text-indigo-100' : darkMode ? 'text-slate-400' : 'text-slate-500'
@@ -883,6 +1030,12 @@ export default function App() {
                     {mode.sub}
                   </div>
                 </div>
+
+                {mode.badge > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 min-w-5 h-5 px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-extrabold flex items-center justify-center shadow-md">
+                    {mode.badge}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -902,20 +1055,20 @@ export default function App() {
               Lật thẻ
             </div>
             <div>
-              <kbd className="px-2 py-0.5 rounded bg-slate-500/20 font-mono font-bold">→ / ←</kbd>{' '}
-              Thuộc / Học lại
+              <kbd className="px-2 py-0.5 rounded bg-slate-500/20 font-mono font-bold">W</kbd> Xem &
+              Tập nét viết
             </div>
             <div>
-              <kbd className="px-2 py-0.5 rounded bg-slate-500/20 font-mono font-bold">A</kbd> Đọc
-              chuẩn
-            </div>
-            <div>
-              <kbd className="px-2 py-0.5 rounded bg-slate-500/20 font-mono font-bold">D</kbd> Đọc
-              chậm 0.6x
+              <kbd className="px-2 py-0.5 rounded bg-slate-500/20 font-mono font-bold">A / D</kbd>{' '}
+              Đọc chuẩn / Chậm
             </div>
             <div>
               <kbd className="px-2 py-0.5 rounded bg-slate-500/20 font-mono font-bold">V</kbd> Đọc
               nghĩa Việt
+            </div>
+            <div>
+              <kbd className="px-2 py-0.5 rounded bg-slate-500/20 font-mono font-bold">→ / ←</kbd>{' '}
+              Thuộc / Học lại
             </div>
             <div>
               <kbd className="px-2 py-0.5 rounded bg-slate-500/20 font-mono font-bold">S</kbd> Gắn
@@ -925,45 +1078,56 @@ export default function App() {
         )}
 
         {/* ================= 4. RENDER ACTIVE STUDY MODE ================= */}
-        {studyMode === 'quiz' ? (
+        {studyMode === 'smart-review' ? (
+          <SmartReviewMode
+            courseCards={activeCourseAllCards}
+            srsStore={srsStore}
+            darkMode={darkMode}
+            onStartTargetedPractice={(cards, targetMode) => {
+              setTargetedCards(cards);
+              setTargetedLabel('Danh sách Ôn tập Mục tiêu (SRS / Từ hay nhầm)');
+              setCurrentIndex(0);
+              setIsFlipped(false);
+              setIsCompletedView(false);
+              setStudyMode(targetMode);
+              window.scrollTo({ top: 140, behavior: 'smooth' });
+            }}
+            onOpenStrokeModal={(card) => setStrokeModalCard(card)}
+            onClearMistake={(cardId) =>
+              setSrsStore((prev) => clearMistakeRecord(prev, cardId))
+            }
+          />
+        ) : studyMode === 'quiz' ? (
           <QuizMode
-            deckTitle={activeDeckInfo.title}
+            deckTitle={targetedCards ? targetedLabel : activeDeckInfo.title}
             deckCards={activeModeCards}
             darkMode={darkMode}
-            onMarkCardStatus={(cardId, status) => {
-              setProgressMap((prev) => ({ ...prev, [cardId]: status }));
-            }}
+            onMarkCardStatus={recordCardOutcome}
           />
         ) : studyMode === 'match' ? (
           <MatchMode
             deckId={activeDeckId}
-            deckTitle={activeDeckInfo.title}
+            deckTitle={targetedCards ? targetedLabel : activeDeckInfo.title}
             deckCards={activeModeCards}
             darkMode={darkMode}
-            onMarkCardStatus={(cardId, status) => {
-              setProgressMap((prev) => ({ ...prev, [cardId]: status }));
-            }}
+            onMarkCardStatus={(id, st) => recordCardOutcome(id, st)}
           />
         ) : studyMode === 'write' ? (
           <WriteMode
-            deckTitle={activeDeckInfo.title}
+            deckTitle={targetedCards ? targetedLabel : activeDeckInfo.title}
             deckCards={activeModeCards}
             darkMode={darkMode}
-            onMarkCardStatus={(cardId, status) => {
-              setProgressMap((prev) => ({ ...prev, [cardId]: status }));
-            }}
+            onMarkCardStatus={(id, st) => recordCardOutcome(id, st)}
           />
         ) : studyMode === 'test' ? (
           <TestMode
-            deckTitle={activeDeckInfo.title}
+            deckTitle={targetedCards ? targetedLabel : activeDeckInfo.title}
             deckCards={activeModeCards}
             darkMode={darkMode}
-            onMarkCardStatus={(cardId, status) => {
-              setProgressMap((prev) => ({ ...prev, [cardId]: status }));
-            }}
+            onMarkCardStatus={(id, st) => recordCardOutcome(id, st)}
           />
         ) : (
-          /* ================= FLASHCARDS MODE (WITH ENHANCED FLIP AUDIO) ================= */
+          /* ================= FLASHCARDS MODE (WITH STROKE ORDER & SRS) ================= */
           <>
             {trackProgress && studyCards.length > 0 && !isCompletedView && (
               <div className="flex items-center justify-between mb-3 px-1">
@@ -1007,6 +1171,7 @@ export default function App() {
                 </p>
                 <button
                   onClick={() => {
+                    setTargetedCards(null);
                     setOnlyStarred(false);
                     setOnlyStillLearning(false);
                     setCategoryFilter('ALL');
@@ -1033,7 +1198,7 @@ export default function App() {
                     darkMode ? 'text-slate-300' : 'text-slate-600'
                   }`}
                 >
-                  Học phần: <strong>{activeDeckInfo.title}</strong>
+                  Học phần: <strong>{targetedCards ? targetedLabel : activeDeckInfo.title}</strong>
                 </p>
 
                 <div className="grid grid-cols-2 gap-4 w-full max-w-md mb-7">
@@ -1067,6 +1232,7 @@ export default function App() {
                   {deckBaseCards.length - knownCountInDeck > 0 && (
                     <button
                       onClick={() => {
+                        setTargetedCards(null);
                         setOnlyStillLearning(true);
                         setCurrentIndex(0);
                         setIsFlipped(false);
@@ -1145,9 +1311,25 @@ export default function App() {
                           )}
                         </div>
 
-                        {/* Upgraded Multi-Speed Audio Controls on Front Face */}
+                        {/* Audio + Stroke Order ("Nét viết") + Star Controls */}
                         {currentCard && (
                           <div className="flex items-center gap-1.5">
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setStrokeModalCard(currentCard);
+                              }}
+                              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                                darkMode
+                                  ? 'border-indigo-400/40 bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-200'
+                                  : 'border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700'
+                              }`}
+                              title="Xem thứ tự nét viết & Tập tô chữ Hán (Phím W)"
+                            >
+                              <Brush className="w-3.5 h-3.5" />
+                              <span>Nét viết</span>
+                            </button>
+
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -1163,7 +1345,7 @@ export default function App() {
                                   });
                                 }
                               }}
-                              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
                                 isSpeaking && speakingTag === 'normal'
                                   ? 'border-[#4255ff] bg-[#4255ff] text-white animate-pulse'
                                   : darkMode
@@ -1173,7 +1355,7 @@ export default function App() {
                               title="Phát âm chuẩn (Phím A)"
                             >
                               <Volume2 className="w-4 h-4" />
-                              <span className="hidden sm:inline">Đọc chuẩn</span>
+                              <span className="hidden md:inline">Đọc chuẩn</span>
                             </button>
 
                             {!swapSides && (
@@ -1192,10 +1374,10 @@ export default function App() {
                                     ? 'border-[#41507b] bg-[#1d2442] hover:bg-[#273159] text-amber-300'
                                     : 'border-slate-200 bg-slate-50 hover:bg-amber-50 text-amber-700'
                                 }`}
-                                title="Đọc chậm rõ từng thanh điệu 0.6x (Phím D)"
+                                title="Đọc chậm 0.6x (Phím D)"
                               >
                                 <Turtle className="w-4 h-4" />
-                                <span className="hidden md:inline">Chậm</span>
+                                <span className="hidden lg:inline">Chậm</span>
                               </button>
                             )}
 
@@ -1208,7 +1390,7 @@ export default function App() {
                                   ? 'text-slate-400 hover:bg-white/10'
                                   : 'text-slate-400 hover:bg-slate-100'
                               }`}
-                              title="Đánh dấu sao từ khó (Phím S)"
+                              title="Đánh dấu sao (Phím S)"
                             >
                               <Star
                                 className={`w-5 h-5 ${
@@ -1227,7 +1409,9 @@ export default function App() {
                       <div className="flex items-center justify-between text-xs opacity-60">
                         <span>#{currentCard?.order}</span>
                         <span>Nhấp vào thẻ hoặc nhấn Space để lật</span>
-                        <span>{currentCard?.deckId.toUpperCase()}</span>
+                        <span>
+                          Hộp SRS: {currentCard ? srsStore[currentCard.id]?.box ?? 0 : 0}/5
+                        </span>
                       </div>
                     </div>
 
@@ -1257,9 +1441,24 @@ export default function App() {
                           )}
                         </div>
 
-                        {/* Upgraded Bilingual Audio Controls on Back Face! */}
                         {currentCard && (
                           <div className="flex items-center gap-1.5">
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setStrokeModalCard(currentCard);
+                              }}
+                              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                                darkMode
+                                  ? 'border-indigo-400/40 bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-200'
+                                  : 'border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700'
+                              }`}
+                              title="Xem nét viết & Tập tô chữ Hán"
+                            >
+                              <Brush className="w-3.5 h-3.5" />
+                              <span className="hidden sm:inline">Nét viết</span>
+                            </button>
+
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -1275,7 +1474,6 @@ export default function App() {
                                   ? 'border-[#41507b] bg-[#1b223d] hover:bg-[#273159] text-indigo-200'
                                   : 'border-slate-200 bg-slate-50 hover:bg-indigo-50 text-indigo-700'
                               }`}
-                              title="Nghe lại từ tiếng Trung (Phím A)"
                             >
                               <Volume2 className="w-4 h-4" />
                               <span>Tiếng Trung</span>
@@ -1296,27 +1494,9 @@ export default function App() {
                                   ? 'border-[#41507b] bg-[#1b223d] hover:bg-[#273159] text-emerald-300'
                                   : 'border-slate-200 bg-slate-50 hover:bg-emerald-50 text-emerald-700'
                               }`}
-                              title="Nghe nghĩa tiếng Việt (Phím V)"
                             >
                               <Volume2 className="w-4 h-4" />
                               <span className="hidden sm:inline">Nghĩa Việt</span>
-                            </button>
-
-                            <button
-                              onClick={(e) => toggleStar(currentCard.id, e)}
-                              className={`p-2 rounded-full transition cursor-pointer ${
-                                starredIds[currentCard.id]
-                                  ? 'text-amber-400 hover:bg-amber-400/10'
-                                  : darkMode
-                                  ? 'text-slate-400 hover:bg-white/10'
-                                  : 'text-slate-400 hover:bg-slate-100'
-                              }`}
-                            >
-                              <Star
-                                className={`w-5 h-5 ${
-                                  starredIds[currentCard.id] ? 'fill-amber-400' : ''
-                                }`}
-                              />
                             </button>
                           </div>
                         )}
@@ -1335,21 +1515,21 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* 5. QUIZLET BOTTOM ACTION CONTROLS + FLIP AUDIO SELECTOR */}
+                {/* 5. BOTTOM ACTION CONTROLS (2-Button Quizlet OR 4-Button Anki SRS!) */}
                 <div className="mt-5 flex flex-col lg:flex-row items-center justify-between gap-4">
-                  {/* Left Tools: Track Progress & Flip Pronunciation Selector */}
                   <div className="flex flex-wrap items-center justify-center gap-2 order-2 lg:order-1">
                     <button
-                      onClick={() => setTrackProgress((prev) => !prev)}
-                      className={`px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
-                        trackProgress
-                          ? 'border-[#4255ff] bg-[#4255ff]/15 text-[#8f9bff]'
+                      onClick={() => setUseFourGradeSrs((prev) => !prev)}
+                      className={`px-3 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                        useFourGradeSrs
+                          ? 'border-amber-400 bg-amber-500/15 text-amber-300'
                           : darkMode
-                          ? 'border-[#2e3856] bg-[#161838] text-slate-400'
-                          : 'border-slate-200 bg-white text-slate-600'
+                          ? 'border-[#2e3856] bg-[#161838] text-slate-300'
+                          : 'border-slate-200 bg-white text-slate-700'
                       }`}
+                      title="Chuyển giữa 2 nút chuẩn Quizlet và 4 nút chia chu kỳ nhớ Anki SRS"
                     >
-                      Tiến độ: {trackProgress ? 'Bật' : 'Tắt'}
+                      Chế độ nút: {useFourGradeSrs ? '4 mức SRS (Anki)' : '2 nút (Quizlet)'}
                     </button>
 
                     <div className="flex items-center gap-1.5">
@@ -1366,7 +1546,6 @@ export default function App() {
                             ? 'bg-[#161838] border-[#2e3856] text-slate-400'
                             : 'bg-white border-slate-200 text-slate-600'
                         }`}
-                        title="Cài đặt tự động phát âm khi mở & lật thẻ"
                       >
                         <option value="both-zh-vi">
                           Phát âm khi lật: Đọc cả Trung & Việt
@@ -1382,23 +1561,54 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* Center Navigation Buttons */}
-                  <div className="flex items-center gap-3 order-1 lg:order-2">
-                    {trackProgress ? (
+                  {/* Center Grading / Navigation Buttons */}
+                  <div className="flex flex-wrap items-center justify-center gap-2.5 order-1 lg:order-2">
+                    <button
+                      onClick={handlePrev}
+                      disabled={safeIndex === 0}
+                      className={`p-3 rounded-full border transition cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
+                        darkMode
+                          ? 'border-[#2e3856] bg-[#161838] hover:bg-[#222654]'
+                          : 'border-slate-200 bg-white hover:bg-slate-100'
+                      }`}
+                      title="Quay lại thẻ trước"
+                    >
+                      <ChevronLeft className="w-5 h-5" />
+                    </button>
+
+                    {useFourGradeSrs ? (
                       <>
                         <button
-                          onClick={handlePrev}
-                          disabled={safeIndex === 0}
-                          className={`p-3 rounded-full border transition cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
-                            darkMode
-                              ? 'border-[#2e3856] bg-[#161838] hover:bg-[#222654]'
-                              : 'border-slate-200 bg-white hover:bg-slate-100'
-                          }`}
-                          title="Quay lại thẻ trước"
+                          onClick={() => gradeCardSrs('again')}
+                          className="px-3.5 py-2.5 rounded-2xl border-2 border-rose-500/50 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 font-bold text-xs transition cursor-pointer text-center"
                         >
-                          <ChevronLeft className="w-5 h-5" />
+                          <div>Quên</div>
+                          <div className="text-[10px] opacity-75">{nextIntervals.again}</div>
                         </button>
-
+                        <button
+                          onClick={() => gradeCardSrs('hard')}
+                          className="px-3.5 py-2.5 rounded-2xl border-2 border-orange-500/50 bg-orange-500/10 hover:bg-orange-500/20 text-orange-400 font-bold text-xs transition cursor-pointer text-center"
+                        >
+                          <div>Khó</div>
+                          <div className="text-[10px] opacity-75">{nextIntervals.hard}</div>
+                        </button>
+                        <button
+                          onClick={() => gradeCardSrs('good')}
+                          className="px-3.5 py-2.5 rounded-2xl border-2 border-indigo-400/50 bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 font-bold text-xs transition cursor-pointer text-center"
+                        >
+                          <div>Nhớ</div>
+                          <div className="text-[10px] opacity-75">{nextIntervals.good}</div>
+                        </button>
+                        <button
+                          onClick={() => gradeCardSrs('easy')}
+                          className="px-3.5 py-2.5 rounded-2xl border-2 border-emerald-500/50 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 font-bold text-xs transition cursor-pointer text-center"
+                        >
+                          <div>Rất thuộc</div>
+                          <div className="text-[10px] opacity-75">{nextIntervals.easy}</div>
+                        </button>
+                      </>
+                    ) : (
+                      <>
                         <button
                           onClick={() => markCard('learning')}
                           className="flex items-center gap-2 px-5 py-3 rounded-2xl border-2 border-orange-500/50 bg-orange-500/10 hover:bg-orange-500/20 text-orange-400 font-bold text-sm transition cursor-pointer"
@@ -1415,37 +1625,6 @@ export default function App() {
                         >
                           <Check className="w-5 h-5" />
                           <span>Đã thuộc</span>
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <button
-                          onClick={handlePrev}
-                          disabled={safeIndex === 0}
-                          className={`px-6 py-3 rounded-2xl border font-bold flex items-center gap-2 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
-                            darkMode
-                              ? 'border-[#2e3856] bg-[#161838] hover:bg-[#232756]'
-                              : 'border-slate-200 bg-white hover:bg-slate-100'
-                          }`}
-                        >
-                          <ChevronLeft className="w-5 h-5" />
-                          <span>Trước</span>
-                        </button>
-
-                        <span className="px-3 text-sm font-bold">
-                          {safeIndex + 1} / {studyCards.length}
-                        </span>
-
-                        <button
-                          onClick={handleNext}
-                          className={`px-6 py-3 rounded-2xl border font-bold flex items-center gap-2 transition cursor-pointer ${
-                            darkMode
-                              ? 'border-[#2e3856] bg-[#161838] hover:bg-[#232756]'
-                              : 'border-slate-200 bg-white hover:bg-slate-100'
-                          }`}
-                        >
-                          <span>Tiếp</span>
-                          <ChevronRight className="w-5 h-5" />
                         </button>
                       </>
                     )}
@@ -1517,7 +1696,7 @@ export default function App() {
           </>
         )}
 
-        {/* ================= 6. QUIZLET TERMS IN THIS SET LIST ================= */}
+        {/* ================= 6. TERMS IN THIS SET LIST (WITH STROKE ORDER BUTTON) ================= */}
         <section className="mt-14 pt-8 border-t border-slate-500/20">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
             <div>
@@ -1525,7 +1704,7 @@ export default function App() {
                 Thuật ngữ trong học phần này ({deckBaseCards.length})
               </h2>
               <p className={`text-xs mt-0.5 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                Bấm vào bất kỳ thẻ nào bên dưới để học ngay thẻ đó hoặc bấm loa để nghe chuẩn / chậm
+                Bấm biểu tượng cọ vẽ ✍️ để xem nét viết & bộ thủ từng chữ Hán, hoặc bấm loa để nghe chuẩn / chậm
               </p>
             </div>
 
@@ -1548,11 +1727,13 @@ export default function App() {
           <div className="space-y-3">
             {filteredTermList.map((item) => {
               const status = progressMap[item.id];
+              const srsRec = srsStore[item.id];
               return (
                 <div
                   key={item.id}
                   onClick={() => {
-                    const idx = studyCards.findIndex((c) => c.id === item.id);
+                    setTargetedCards(null);
+                    const idx = deckBaseCards.findIndex((c) => c.id === item.id);
                     if (idx !== -1) {
                       setStudyMode('flashcards');
                       setIsCompletedView(false);
@@ -1568,7 +1749,7 @@ export default function App() {
                   }`}
                 >
                   <div className="sm:w-5/12 sm:border-r border-slate-500/20 sm:pr-4">
-                    <div className="flex items-center gap-2 mb-1">
+                    <div className="flex flex-wrap items-center gap-2 mb-1">
                       <span className="text-xs opacity-50 font-mono">#{item.order}</span>
                       <span
                         className={`text-[10px] font-semibold px-2 py-0.5 rounded-md ${
@@ -1579,12 +1760,12 @@ export default function App() {
                       </span>
                       {status === 'known' && (
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-400">
-                          Đã thuộc
+                          Hộp SRS {srsRec?.box ?? 1}
                         </span>
                       )}
-                      {status === 'learning' && (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-orange-500/15 text-orange-400">
-                          Đang học
+                      {(srsRec?.wrongCount || 0) > 0 && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-400">
+                          Hay nhầm ({srsRec.wrongCount})
                         </span>
                       )}
                     </div>
@@ -1603,6 +1784,20 @@ export default function App() {
                   </div>
 
                   <div className="flex items-center gap-1 self-end sm:self-center">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setStrokeModalCard(item);
+                      }}
+                      className={`p-2 rounded-lg transition cursor-pointer ${
+                        darkMode
+                          ? 'hover:bg-white/10 text-indigo-300'
+                          : 'hover:bg-indigo-50 text-indigo-600'
+                      }`}
+                      title="Xem thứ tự nét viết & Tập tô chữ"
+                    >
+                      <Brush className="w-4 h-4" />
+                    </button>
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
@@ -1653,6 +1848,13 @@ export default function App() {
           </div>
         </section>
       </main>
+
+      {/* Interactive Hanzi Stroke Order & Practice Modal */}
+      <StrokeOrderModal
+        card={strokeModalCard}
+        darkMode={darkMode}
+        onClose={() => setStrokeModalCard(null)}
+      />
     </div>
   );
 }

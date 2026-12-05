@@ -26,7 +26,11 @@ interface QuizModeProps {
   deckTitle: string;
   deckCards: VocabCard[];
   darkMode: boolean;
-  onMarkCardStatus: (cardId: string, status: 'learning' | 'known') => void;
+  onMarkCardStatus: (
+    cardId: string,
+    status: 'learning' | 'known',
+    confusedWithCardId?: string
+  ) => void;
 }
 
 interface AnswerRecord {
@@ -109,8 +113,12 @@ export default function QuizMode({
       setSelectedOptionId(chosenCard.id);
       const correct = chosenCard.id === currentQuestion.target.id;
 
-      // Sync learning status back to main progress tracker!
-      onMarkCardStatus(currentQuestion.target.id, correct ? 'known' : 'learning');
+      // Sync learning status + exact confused rival card back to SRS & Mistake Bank!
+      onMarkCardStatus(
+        currentQuestion.target.id,
+        correct ? 'known' : 'learning',
+        correct ? undefined : chosenCard.id
+      );
 
       // Pronounce Chinese word upon answering so learner reinforces audio memory
       speakText(currentQuestion.target.hanzi, 'zh-CN');
