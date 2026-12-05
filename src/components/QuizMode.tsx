@@ -14,7 +14,7 @@ import {
   AlertTriangle,
   Sparkles,
 } from 'lucide-react';
-import type { VocabCard } from '../data/vocabDn3';
+import type { VocabCard } from '../data/vocabStore';
 import {
   generateQuizQuestions,
   type QuizDirection,

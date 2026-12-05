@@ -1,4 +1,4 @@
-import { VOCAB_CARDS, type VocabCard } from '../data/vocabDn3';
+import { ALL_VOCAB_CARDS, type VocabCard } from '../data/vocabStore';
 
 export type QuizDirection = 'zh-to-vi' | 'vi-to-zh' | 'mixed';
 
@@ -15,169 +15,302 @@ export interface QuizQuestion {
   options: QuizOption[];
 }
 
-// Semantic theme groups across all 109 DN3 terms so distractors feel very close in meaning!
+export interface TrueFalseQuestion {
+  id: string;
+  type: 'true-false';
+  target: VocabCard;
+  shownMeaningCard: VocabCard; // Either target itself (true) or top distractor (false)!
+  isTruePair: boolean;
+}
+
+export interface MultipleChoiceTestQuestion {
+  id: string;
+  type: 'multiple-choice';
+  quiz: QuizQuestion;
+}
+
+export interface WrittenTestQuestion {
+  id: string;
+  type: 'written';
+  target: VocabCard;
+}
+
+export type MixedTestQuestion =
+  | TrueFalseQuestion
+  | MultipleChoiceTestQuestion
+  | WrittenTestQuestion;
+
+// Hand-crafted high-confusion semantic & orthographic clusters across DN3 + HSK6 Unit 1
 const SEMANTIC_CLUSTERS: string[][] = [
-  // Cảnh sắc núi non, sông nước, thiên nhiên tươi đẹp / hùng vĩ
+  // ================= DN3 CLUSTERS =================
   [
-    'dn3-b1-01', // 明山秀水 - Núi non tươi đẹp, sông nước hữu tình
-    'dn3-b1-09', // 青山绿水 - Núi xanh nước biếc, phong cảnh đẹp
-    'dn3-b1-08', // 穷山恶水 - Núi nghèo nước xấu, điều kiện khắc nghiệt (bẫy trái nghĩa cực mạnh!)
-    'dn3-b1-06', // 烟波浩淼 - Mặt nước mênh mông mờ ảo trong sương khói
-    'dn3-b1-07', // 碧涛万顷 - Sóng nước xanh biếc trải rộng muôn trùng
-    'dn3-b3-28', // 潺潺流水 - Dòng nước chảy róc rách
-    'dn3-b1-27', // 风光 - Phong cảnh
-    'dn3-b2-02', // 十分壮观 - Rất hùng vĩ, tráng lệ
-    'dn3-b2-26', // 壮美 - Hùng tráng, tráng lệ
-    'dn3-b2-36', // 绝妙去处 - Địa điểm tuyệt vời
+    'dn3-b1-01', // 明山秀水
+    'dn3-b1-09', // 青山绿水
+    'dn3-b1-08', // 穷山恶水
+    'dn3-b1-06', // 烟波浩淼
+    'dn3-b1-07', // 碧涛万顷
+    'dn3-b3-28', // 潺潺流水
+    'dn3-b1-27', // 风光
+    'dn3-b2-02', // 十分壮观
+    'dn3-b2-26', // 壮美
+    'dn3-b2-36', // 绝妙去处
   ],
-  // Mật độ dày đặc / san sát / tràn ngập
   [
-    'dn3-b1-02', // 鳞次栉比 - San sát, dày đặc như vảy cá, răng lược
-    'dn3-b3-02', // 群星密布 - Sao mọc dày đặc; ví cảnh đèn sáng như sao trời
-    'dn3-b1-11', // 密集 - Dày đặc
-    'dn3-b2-35', // 资源繁多 - Tài nguyên phong phú
-    'dn3-b3-37', // 洋溢 - Tràn đầy, lan tỏa
-    'dn3-b2-33', // 覆盖率 - Tỷ lệ che phủ
+    'dn3-b1-02', // 鳞次栉比
+    'dn3-b3-02', // 群星密布
+    'dn3-b1-11', // 密集
+    'dn3-b2-35', // 资源繁多
+    'dn3-b3-37', // 洋溢
+    'dn3-b2-33', // 覆盖率
   ],
-  // Nhịp sống lao động / chăm chỉ / sinh hoạt
   [
-    'dn3-b1-03', // 日出而作 - Mặt trời mọc thì làm việc
-    'dn3-b1-04', // 日落而息 - Mặt trời lặn thì nghỉ ngơi
-    'dn3-b3-06', // 挑灯夜战 - Thức đêm làm việc, làm việc thâu đêm
-    'dn3-b3-31', // 埋头 - Cúi đầu chăm chú làm việc
-    'dn3-b3-24', // 拜师学艺 - Bái sư học nghề
+    'dn3-b1-03', // 日出而作
+    'dn3-b1-04', // 日落而息
+    'dn3-b3-06', // 挑灯夜战
+    'dn3-b3-31', // 埋头
+    'dn3-b3-24', // 拜师学艺
   ],
-  // Độc đáo, riêng biệt, duy nhất, đứng đầu, nổi tiếng
   [
-    'dn3-b2-01', // 别具一格 - Độc đáo, có phong cách riêng
-    'dn3-b3-03', // 别有风味 - Có hương vị, nét thú vị riêng
-    'dn3-b2-03', // 位居之首 - Đứng đầu, xếp hạng nhất
-    'dn3-b2-04', // 惟一 - Duy nhất
-    'dn3-b2-23', // 惟一一处 - Nơi duy nhất
-    'dn3-b3-11', // 享誉天下 - Nổi tiếng khắp thiên hạ
-    'dn3-b1-16', // 典型 - Tiêu biểu, điển hình
-    'dn3-b2-22', // 高峰 - Đỉnh cao
+    'dn3-b2-01', // 别具一格
+    'dn3-b3-03', // 别有风味
+    'dn3-b2-03', // 位居之首
+    'dn3-b2-04', // 惟一
+    'dn3-b2-23', // 惟一一处
+    'dn3-b3-11', // 享誉天下
+    'dn3-b1-16', // 典型
+    'dn3-b2-22', // 高峰
   ],
-  // Yêu thích, say mê, cảm xúc mãnh liệt, hấp dẫn
   [
-    'dn3-b3-01', // 情有独钟 - Đặc biệt yêu thích, thiên vị một cách sâu sắc
-    'dn3-b3-04', // 爱不释手 - Yêu thích đến mức không nỡ rời tay
-    'dn3-b3-07', // 情不自禁 - Không kìm được cảm xúc
-    'dn3-b3-10', // 津津有味 - Thưởng thức một cách say mê, đầy hứng thú
-    'dn3-b2-05', // 令人叹为观止 - Khiến người ta kinh ngạc, thán phục...
-    'dn3-b3-09', // 乐趣无穷 - Niềm vui vô tận
-    'dn3-b1-13', // 吸引 - Thu hút
-    'dn3-b3-14', // 吸引 - Thu hút
-    'dn3-b3-18', // 诱人 - Hấp dẫn, lôi cuốn
-    'dn3-b3-15', // 欣赏 - Thưởng thức, ngắm nhìn
+    'dn3-b3-01', // 情有独钟
+    'dn3-b3-04', // 爱不释手
+    'dn3-b3-07', // 情不自禁
+    'dn3-b3-10', // 津津有味
+    'dn3-b2-05', // 令人叹为观止
+    'dn3-b3-09', // 乐趣无穷
+    'dn3-b1-13', // 吸引
+    'dn3-b3-18', // 诱人
+    'dn3-b3-15', // 欣赏
   ],
-  // Yên tĩnh, thư thái, ấm áp, dễ chịu, mộc mạc
   [
-    'dn3-b1-25', // 静谧 - Yên tĩnh, tĩnh lặng
-    'dn3-b1-26', // 安详 - Yên ổn, thư thái
-    'dn3-b3-08', // 悠闲自在 - Ung dung, nhàn nhã, tự tại
-    'dn3-b3-16', // 舒适 - Thoải mái, dễ chịu
-    'dn3-b3-21', // 温馨 - Ấm áp, thân mật
-    'dn3-b3-38', // 淳朴 - Mộc mạc, chất phác
-    'dn3-b3-39', // 亲切 - Thân thiện, gần gũi
-    'dn3-b3-17', // 热闹 - Nhộn nhịp, đông vui (bẫy đối lập!)
+    'dn3-b1-25', // 静谧
+    'dn3-b1-26', // 安详
+    'dn3-b3-08', // 悠闲自在
+    'dn3-b3-16', // 舒适
+    'dn3-b3-21', // 温馨
+    'dn3-b3-38', // 淳朴
+    'dn3-b3-39', // 亲切
+    'dn3-b3-17', // 热闹
   ],
-  // Tinh tế, kiểu dáng, nghệ thuật, thần thái
   [
-    'dn3-b3-25', // 细腻 - Tinh tế, tỉ mỉ
-    'dn3-b3-26', // 精致 - Tinh xảo
-    'dn3-b2-16', // 造型 - Kiểu dáng, hình thức
-    'dn3-b3-29', // 韵味 - Vẻ đẹp, phong vị hàm súc
-    'dn3-b3-35', // 神韵 - Thần thái, cái hồn nghệ thuật
-    'dn3-b3-32', // 雕刻 - Chạm khắc
-    'dn3-b1-18', // 镶嵌 - Khảm, lồng ghép vào
+    'dn3-b3-25', // 细腻
+    'dn3-b3-26', // 精致
+    'dn3-b2-16', // 造型
+    'dn3-b3-29', // 韵味
+    'dn3-b3-35', // 神韵
+    'dn3-b3-32', // 雕刻
+    'dn3-b1-18', // 镶嵌
   ],
-  // Công trình, kiến trúc, xây dựng, cải tạo, quy mô
   [
-    'dn3-b2-08', // 修建 - Xây dựng (công trình)
-    'dn3-b1-21', // 改造 - Cải tạo
-    'dn3-b1-20', // 改观 - Thay đổi diện mạo, chuyển biến rõ rệt
-    'dn3-b1-14', // 铺成 - Lát thành, trải thành
-    'dn3-b1-22', // 围堤 - Đê bao
-    'dn3-b2-27', // 坍塌 - Sụp đổ (bẫy đối lập với xây dựng)
-    'dn3-b2-28', // 用料 - Vật liệu sử dụng
-    'dn3-b1-24', // 规模 - Quy mô
-    'dn3-b2-09', // 规模 - Quy mô
-    'dn3-b2-17', // 规则 - Quy tắc (rất dễ nhầm với 规模 guī mó / guī zé!)
-    'dn3-b3-19', // 底楼 - Tầng trệt
-    'dn3-b2-18', // 瞭望孔 - Lỗ quan sát
-    'dn3-b2-20', // 连接点 - Điểm nối, điểm liên kết
+    'dn3-b2-08', // 修建
+    'dn3-b1-21', // 改造
+    'dn3-b1-20', // 改观
+    'dn3-b1-14', // 铺成
+    'dn3-b1-22', // 围堤
+    'dn3-b2-27', // 坍塌
+    'dn3-b2-28', // 用料
+    'dn3-b1-24', // 规模
+    'dn3-b2-17', // 规则
+    'dn3-b3-19', // 底楼
+    'dn3-b2-18', // 瞭望孔
+    'dn3-b2-20', // 连接点
   ],
-  // Khảo sát, quan sát, di tích, lịch sử, truyền thuyết
   [
-    'dn3-b1-33', // 考证 - Khảo chứng
-    'dn3-b2-19', // 考察 - Khảo sát, điều tra thực địa (Cực dễ nhầm 考证 vs 考察!)
-    'dn3-b2-25', // 巡视 - Đi tuần tra, thị sát
-    'dn3-b1-12', // 俯视 - Nhìn từ trên cao xuống (俯视 vs 巡视!)
-    'dn3-b2-06', // 寻幽访古 - Tìm nơi u tĩnh, thăm thú di tích cổ
-    'dn3-b1-32', // 流传 - Lưu truyền
-    'dn3-b2-29', // 民间传说 - Truyền thuyết dân gian
-    'dn3-b1-10', // 大禹治水 - Đại Vũ trị thủy
-    'dn3-b2-13', // 登基 - Lên ngôi (hoàng đế)
-    'dn3-b2-14', // 迁都 - Dời đô
-    'dn3-b2-15', // 防务 - Phòng thủ, quốc phòng
-    'dn3-b2-24', // 题诗碑 - Bia khắc thơ
+    'dn3-b1-33', // 考证
+    'dn3-b2-19', // 考察
+    'dn3-b2-25', // 巡视
+    'dn3-b1-12', // 俯视
+    'dn3-b2-06', // 寻幽访古
+    'dn3-b1-32', // 流传
+    'dn3-b2-29', // 民间传说
+    'dn3-b1-10', // 大禹治水
+    'dn3-b2-13', // 登基
+    'dn3-b2-14', // 迁都
+    'dn3-b2-15', // 防务
+    'dn3-b2-24', // 题诗碑
   ],
-  // Thời gian, niên đại, giai đoạn, địa chất, sinh thái
   [
-    'dn3-b1-19', // 陈年 - Lâu năm, xưa cũ
-    'dn3-b1-28', // 地质年代 - Niên đại địa chất
-    'dn3-b1-31', // 全盛时期 - Thời kỳ hưng thịnh nhất
-    'dn3-b2-21', // 中后期 - Giai đoạn trung – hậu kỳ
-    'dn3-b3-27', // 旺季 - Mùa cao điểm
-    'dn3-b1-29', // 海进海退 - Hiện tượng biển tiến – biển thoái
-    'dn3-b1-30', // 沼泽地 - Đầm lầy
-    'dn3-b2-12', // 环境 - Môi trường
-    'dn3-b2-32', // 生态环境 - Môi trường sinh thái
-    'dn3-b1-17', // 临水 - Kề nước, sát nước
-    'dn3-b2-30', // 矿物质 - Khoáng chất
-    'dn3-b2-31', // 余渣 - Cặn dư, tàn dư
+    'dn3-b1-19', // 陈年
+    'dn3-b1-28', // 地质年代
+    'dn3-b1-31', // 全盛时期
+    'dn3-b2-21', // 中后期
+    'dn3-b3-27', // 旺季
+    'dn3-b1-29', // 海进海退
+    'dn3-b1-30', // 沼泽地
+    'dn3-b2-12', // 环境
+    'dn3-b2-32', // 生态环境
+    'dn3-b1-17', // 临水
+    'dn3-b2-30', // 矿物质
+    'dn3-b2-31', // 余渣
   ],
-  // Kinh doanh, tích trữ, cung cầu, duy trì
+
+  // ================= HSK 6 UNIT 1 HIGH-CONFUSION CLUSTERS =================
+  // Mong ước / Không kìm được / Khát khao (Cực kỳ dễ nhầm trong HSK 6!)
   [
-    'dn3-b3-05', // 供不应求 - Cung không đủ cầu
-    'dn3-b3-22', // 经营 - Kinh doanh, quản lý cửa hàng
-    'dn3-b1-23', // 积蓄 - Tích trữ, gom góp
-    'dn3-b1-15', // 保持 - Giữ gìn, duy trì
-    'dn3-b1-34', // 激励 - Khích lệ, cổ vũ
-    'dn3-b2-07', // 位于 - Nằm ở, tọa lạc tại
-    'dn3-b3-23', // 驻足 - Dừng chân
-    'dn3-b2-10', // 达到 - Đạt tới
-    'dn3-b2-11', // 独立 - Đứng riêng, độc lập
-    'dn3-b3-33', // 土生土长 - Sinh ra và lớn lên tại địa phương
-    'dn3-b3-34', // 习俗 - Phong tục tập quán
+    'hsk6-l01-04', // 巴不得 - chỉ mong sao, ước ao
+    'hsk6-l02-18', // 恨不得 - nóng lòng muốn, rất mong muốn
+    'hsk6-l02-43', // 不由得 - không kìm được, không nhịn được
+    'hsk6-l02-11', // 向往 - mong mỏi, khao khát
+    'hsk6-l03-44', // 期望 - kỳ vọng, mong đợi
+    'hsk6-l03-39', // 惦记 - nhớ đến, lo lắng
+  ],
+  // Hòa thuận, hòa nhã, hiền từ, thân mật, lịch sự, xích mích
+  [
+    'hsk6-l01-16', // 融洽 - hòa hợp, hòa thuận
+    'hsk6-l01-28', // 和睦 - hòa thuận, hòa hợp
+    'hsk6-l02-01', // 和蔼 - hòa nhã, ôn hòa
+    'hsk6-l02-02', // 和气 - điềm đạm, nhã nhặn, hòa thuận
+    'hsk6-l02-04', // 慈祥 - hiền từ, hiền hậu
+    'hsk6-l01-17', // 亲密 - thân thiết, thân mật
+    'hsk6-l03-22', // 斯文 - lịch sự, nhã nhặn
+    'hsk6-l03-12', // 朴实 - thật thà, chất phác
+    'hsk6-l01-15', // 别扭 - có xích mích, không hợp (bẫy đối lập!)
+    'hsk6-l01-29', // 宽容 - khoan dung
+  ],
+  // Khoảnh khắc ngắn ngủi vs dài đằng đẵng (Bẫy kinh điển HSK 6: 瞬间 / 片刻 / 刹那 / 顿时)
+  [
+    'hsk6-l01-32', // 瞬间 - phút chốc, chốc lát
+    'hsk6-l02-14', // 片刻 - phút chốc, giây phút
+    'hsk6-l02-23', // 刹那 - giây lát, chốc lát
+    'hsk6-l02-42', // 顿时 - ngay tức khắc
+    'hsk6-l02-21', // 近来 - dạo này, gần đây
+    'hsk6-l03-19', // 原先 - ban đầu, trước kia
+    'hsk6-l02-30', // 漫长 - dài đằng đẵng (bẫy trái nghĩa!)
+    'hsk6-l03-02', // 清晨 - sáng sớm
+    'hsk6-l04-28', // 夕阳 - mặt trời chiều
+  ],
+  // Ánh mắt, quan sát, nhìn chằm chằm, khinh thường, phớt lờ
+  [
+    'hsk6-l02-03', // 目光 - ánh mắt
+    'hsk6-l04-19', // 眼光 - ánh mắt
+    'hsk6-l03-05', // 打量 - quan sát (quần áo, diện mạo)
+    'hsk6-l04-20', // 盯 - nhìn chằm chằm, nhìn chòng chọc
+    'hsk6-l04-18', // 蔑视 - miệt thị, coi thường
+    'hsk6-l01-18', // 忽略 - phớt lờ, không để ý đến
+    'hsk6-l04-31', // 不顾 - bất chấp, không đếm xỉa tới
+    'hsk6-l04-29', // 留神 - chú ý, coi chừng
+  ],
+  // Che giấu, lừa gạt, khoe khoang, mất mặt, thể diện
+  [
+    'hsk6-l02-35', // 掩饰 - che đậy, che giấu (khuyết điểm...)
+    'hsk6-l02-36', // 隐瞒 - giấu giếm, giấu kín
+    'hsk6-l03-11', // 流露 - bộc lộ, để lộ ra (bẫy ngược nghĩa!)
+    'hsk6-l03-25', // 欺骗 - lừa gạt
+    'hsk6-l03-41', // 炫耀 - khoe khoang
+    'hsk6-l03-40', // 丢人 - mất mặt, mất thể diện
+    'hsk6-l03-42', // 面子 - thể diện, sĩ diện
+    'hsk6-l03-24', // 信誉 - uy tín, danh dự
+    'hsk6-l01-22', // 讨好 - lấy lòng, nịnh hót
+    'hsk6-l01-21', // 嘲笑 - chê cười, chế nhạo
+  ],
+  // Thực hiện, lập kế hoạch, hối thúc, kiềm chế, ép buộc
+  [
+    'hsk6-l01-38', // 实行 - thực hiện, thi hành
+    'hsk6-l04-14', // 实施 - thực hiện, thực thi
+    'hsk6-l02-28', // 规划 - lập kế hoạch
+    'hsk6-l02-22', // 酝酿 - ấp ủ, chuẩn bị
+    'hsk6-l01-13', // 督促 - hối thúc, thúc giục
+    'hsk6-l01-40', // 约束 - ràng buộc, kiềm chế, tự chủ
+    'hsk6-l04-13', // 强迫 - bắt buộc, ép buộc
+    'hsk6-l04-08', // 尝试 - thử
+  ],
+  // Phản bác, hỏi ngược, phụ họa, la hét, lải nhải
+  [
+    'hsk6-l01-31', // 反问 - hỏi ngược lại
+    'hsk6-l01-36', // 反驳 - phản bác, bắt bẻ
+    'hsk6-l02-24', // 反常 - khác thường, lạ (cùng chữ 反!)
+    'hsk6-l01-26', // 附和 - phụ họa, hùa theo
+    'hsk6-l02-37', // 唠叨 - lải nhải, nói huyên thuyên
+    'hsk6-l01-05', // 嚷 - la hét, kêu gào
+    'hsk6-l02-25', // 埋怨 - oán trách
+    'hsk6-l04-05', // 承诺 - hứa, đồng ý
+  ],
+  // Khai sáng, vỡ lòng, nhận thức, phát hiện, nghi ngờ
+  [
+    'hsk6-l01-01', // 启示 - sự khai sáng, sự gợi ý
+    'hsk6-l01-34', // 启蒙 - vỡ lòng, nhập môn (cùng chữ 启!)
+    'hsk6-l01-37', // 意识 - ý thức được, nhận thức rõ
+    'hsk6-l04-04', // 发觉 - phát hiện
+    'hsk6-l01-30', // 疑惑 - sự nghi ngờ, sự nghi hoặc
+    'hsk6-l02-09', // 诱惑 - mê hoặc, cám dỗ, hấp dẫn (cùng chữ 惑!)
+    'hsk6-l03-08', // 迟疑 - chần chừ, ngập ngừng
+  ],
+  // Chán ghét, phẫn nộ, bi thảm, tàn nhẫn, ngu xuẩn, cẩu thả
+  [
+    'hsk6-l04-01', // 厌倦 - chán ngán
+    'hsk6-l04-02', // 厌恶 - chán ghét
+    'hsk6-l01-19', // 嫉妒 - ghen tỵ, đố kỵ
+    'hsk6-l04-21', // 愤怒 - phẫn nộ, tức giận
+    'hsk6-l04-24', // 可恶 - đáng ghét
+    'hsk6-l04-22', // 愚蠢 - ngu đần, ngu xuẩn
+    'hsk6-l04-42', // 残忍 - tàn nhẫn
+    'hsk6-l04-40', // 悲惨 - bi thảm, thảm thương
+    'hsk6-l04-06', // 草率 - qua loa, cẩu thả
+    'hsk6-l04-09', // 盲目 - mù quáng
+  ],
+  // Đối kháng, chống cự, vùng vẫy, thoát khỏi, vây quanh
+  [
+    'hsk6-l04-07', // 对抗 - đối chọi, chống lại
+    'hsk6-l04-38', // 抵抗 - chống cự
+    'hsk6-l04-32', // 挣扎 - vùng vẫy
+    'hsk6-l02-08', // 脱离 - thoát khỏi, rời khỏi
+    'hsk6-l04-34', // 摆脱 - thoát khỏi
+    'hsk6-l04-33', // 窜 - tháo chạy
+    'hsk6-l02-16', // 包围 - bao quanh, vây quanh
+    'hsk6-l04-45', // 缠绕 - quấn quanh
+  ],
+  // Thành ngữ 4 chữ HSK 6 Chủ đề 1
+  [
+    'hsk6-l01-20', // 滔滔不绝
+    'hsk6-l01-33', // 鸦雀无声
+    'hsk6-l02-27', // 无精打采
+    'hsk6-l02-44', // 热泪盈眶
+    'hsk6-l03-10', // 饱经沧桑
+    'hsk6-l03-31', // 小心翼翼
+    'hsk6-l04-48', // 举世瞩目
+  ],
+  // Phó từ / Liên từ HSK 6 dễ nhầm
+  [
+    'hsk6-l01-08', // 异常 - đặc biệt, cực kỳ
+    'hsk6-l02-10', // 无比 - không thể sánh được, vô cùng
+    'hsk6-l03-13', // 过于 - quá
+    'hsk6-l03-16', // 起码 - ít nhất, tối thiểu
+    'hsk6-l04-41', // 未免 - có hơi, có phần
+    'hsk6-l04-36', // 恰巧 - đúng lúc
+    'hsk6-l04-15', // 不料 - không ngờ, chẳng dè
+    'hsk6-l04-03', // 倘若 - nếu như
+    'hsk6-l03-34', // 仍旧 - vẫn
+    'hsk6-l04-37', // 毫无 - không một chút
   ],
 ];
 
-// Strip tone marks from pinyin to detect near-homophones (e.g., guī mó vs guī zé, wéi yī vs wèi yú)
 function stripPinyinTones(pinyin: string): string {
   return pinyin
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
     .trim();
 }
 
-// Extract Vietnamese keywords (> 2 chars) to check meaning overlap
 function getViKeywords(meaning: string): string[] {
   return meaning
     .toLowerCase()
-    .replace(/[.,;()–\-]/g, ' ')
+    .replace(/[.,;()–\-/]/g, ' ')
     .split(/\s+/)
     .filter((w) => w.length >= 3);
 }
 
-/**
- * Scores how strong/confusing `candidate` is as a distractor for `target`.
- * Higher score = much harder to eliminate by superficial guessing!
- */
 export function scoreDistractor(target: VocabCard, candidate: VocabCard): number {
-  // Never pick an identical word or duplicate meaning/hanzi!
   if (
     target.id === candidate.id ||
     target.hanzi === candidate.hanzi ||
@@ -188,17 +321,24 @@ export function scoreDistractor(target: VocabCard, candidate: VocabCard): number
 
   let score = 0;
 
-  // 1. Exact same character length (CRITICAL in Chinese: 4-char chengyu must compete with 4-char chengyu, 2-char with 2-char!)
+  // Prefer distractors from the same course (DN3 with DN3, HSK6 with HSK6) so style & format match seamlessly!
+  const targetCourse = target.deckId.startsWith('hsk6') ? 'hsk6' : 'dn3';
+  const candCourse = candidate.deckId.startsWith('hsk6') ? 'hsk6' : 'dn3';
+  if (targetCourse === candCourse) {
+    score += 25;
+  }
+
+  // 1. Exact same character length
   const lenDiff = Math.abs(target.hanzi.length - candidate.hanzi.length);
   if (lenDiff === 0) {
     score += 45;
   } else if (lenDiff === 1) {
-    score += 12;
+    score += 10;
   } else {
-    score -= lenDiff * 12;
+    score -= lenDiff * 14;
   }
 
-  // 2. Shared Chinese character(s)! (e.g. 明山秀水 vs 青山绿水 vs 穷山恶水, 规模 vs 规则, 俯视 vs 巡视, 考证 vs 考察, 别具一格 vs 别有风味)
+  // 2. Shared Chinese character(s)
   const targetChars = new Set(Array.from(target.hanzi));
   let sharedHanzi = 0;
   for (const ch of Array.from(candidate.hanzi)) {
@@ -208,15 +348,15 @@ export function scoreDistractor(target: VocabCard, candidate: VocabCard): number
     score += sharedHanzi * 38;
   }
 
-  // 3. Same semantic cluster (hand-crafted thematic traps & antonyms)
+  // 3. Hand-crafted semantic trap cluster
   const inSameCluster = SEMANTIC_CLUSTERS.some(
     (cluster) => cluster.includes(target.id) && cluster.includes(candidate.id)
   );
   if (inSameCluster) {
-    score += 42;
+    score += 46;
   }
 
-  // 4. Pinyin phonetic similarity (same initial syllable or similar stripped syllables)
+  // 4. Pinyin phonetic similarity
   const tSyl = stripPinyinTones(target.pinyin).split(/\s+/);
   const cSyl = stripPinyinTones(candidate.pinyin).split(/\s+/);
   if (tSyl[0] && cSyl[0] && tSyl[0] === cSyl[0]) {
@@ -224,31 +364,26 @@ export function scoreDistractor(target: VocabCard, candidate: VocabCard): number
   } else if (tSyl[0] && cSyl[0] && tSyl[0][0] === cSyl[0][0]) {
     score += 8;
   }
-  const sharedSyllables = cSyl.filter((s) => tSyl.includes(s)).length;
+  const sharedSyllables = cSyl.filter((s) => s && tSyl.includes(s)).length;
   if (sharedSyllables > 0) {
     score += sharedSyllables * 15;
   }
 
-  // 5. Same grammar / category type (成语 with 成语, HSK6 with HSK6)
-  const targetIsIdiom = target.tag.includes('成') || target.tag.includes('固定');
-  const candIsIdiom = candidate.tag.includes('成') || candidate.tag.includes('固定');
-  if (targetIsIdiom === candIsIdiom) {
-    score += 22;
-  }
-  if (target.tag === candidate.tag) {
-    score += 10;
+  // 5. Same grammatical category (Danh từ with Danh từ, Động từ with Động từ, Thành ngữ with Thành ngữ!)
+  if (target.category === candidate.category) {
+    score += 24;
   }
 
-  // 6. Same study lesson bonus (keeps context relevant to what the student is studying)
+  // 6. Same study lesson bonus
   if (target.deckId === candidate.deckId) {
-    score += 10;
+    score += 14;
   }
 
-  // 7. Vietnamese meaning structural similarity (similar length & shared Vietnamese words like "nước", "núi", "đẹp", "yêu thích")
+  // 7. Vietnamese meaning length & keyword overlap
   const viLenRatio =
     Math.min(target.meaning.length, candidate.meaning.length) /
-    Math.max(target.meaning.length, candidate.meaning.length);
-  score += Math.round(viLenRatio * 16);
+    Math.max(1, Math.max(target.meaning.length, candidate.meaning.length));
+  score += Math.round(viLenRatio * 15);
 
   const tWords = getViKeywords(target.meaning);
   const cWords = getViKeywords(candidate.meaning);
@@ -260,7 +395,7 @@ export function scoreDistractor(target: VocabCard, candidate: VocabCard): number
   return score;
 }
 
-function shuffleArray<T>(items: T[]): T[] {
+export function shuffleArray<T>(items: T[]): T[] {
   const arr = [...items];
   for (let i = arr.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -269,11 +404,42 @@ function shuffleArray<T>(items: T[]): T[] {
   return arr;
 }
 
-/**
- * Generates a high-confusion multiple-choice quiz set from `deckCards`,
- * drawing distractors primarily from high-similarity candidates across all DN3 cards
- * (prioritizing same deck + orthographic/phonetic/semantic traps).
- */
+export function pickTopDistractors(target: VocabCard, count = 3): VocabCard[] {
+  const scoredCandidates = ALL_VOCAB_CARDS.map((candidate) => ({
+    candidate,
+    score: scoreDistractor(target, candidate),
+  }))
+    .filter((item) => item.score > -1000)
+    .sort((a, b) => b.score - a.score);
+
+  const topTrapPool = scoredCandidates.slice(0, Math.max(7, count + 4));
+  const chosen: VocabCard[] = [];
+  const usedHanzi = new Set<string>([target.hanzi]);
+  const usedMeaning = new Set<string>([target.meaning.trim().toLowerCase()]);
+
+  for (const item of shuffleArray(topTrapPool)) {
+    if (chosen.length >= count) break;
+    const mKey = item.candidate.meaning.trim().toLowerCase();
+    if (!usedHanzi.has(item.candidate.hanzi) && !usedMeaning.has(mKey)) {
+      chosen.push(item.candidate);
+      usedHanzi.add(item.candidate.hanzi);
+      usedMeaning.add(mKey);
+    }
+  }
+
+  for (const item of scoredCandidates) {
+    if (chosen.length >= count) break;
+    const mKey = item.candidate.meaning.trim().toLowerCase();
+    if (!usedHanzi.has(item.candidate.hanzi) && !usedMeaning.has(mKey)) {
+      chosen.push(item.candidate);
+      usedHanzi.add(item.candidate.hanzi);
+      usedMeaning.add(mKey);
+    }
+  }
+
+  return chosen;
+}
+
 export function generateQuizQuestions(
   deckCards: VocabCard[],
   directionMode: QuizDirection = 'zh-to-vi',
@@ -284,46 +450,8 @@ export function generateQuizQuestions(
   const selectedTargets =
     questionLimit && questionLimit > 0 ? sourceCards.slice(0, questionLimit) : sourceCards;
 
-  // Use entire 109-card DN3 bank as distractor pool so traps like 考证/考察, 规模/规则, 明山秀水/穷山恶水/青山绿水 always find their sharpest rivals!
-  const fullPool = VOCAB_CARDS;
-
   return selectedTargets.map((target, index) => {
-    const scoredCandidates = fullPool
-      .map((candidate) => ({
-        candidate,
-        score: scoreDistractor(target, candidate),
-      }))
-      .filter((item) => item.score > -1000)
-      .sort((a, b) => b.score - a.score);
-
-    // Take top-tier high-confusion pool (top 7 sharpest distractors) and pick 3 distinct ones
-    // so re-taking the quiz stays fresh while EVERY option remains a strong trap!
-    const topTrapPool = scoredCandidates.slice(0, 7);
-    const chosenDistractors: VocabCard[] = [];
-    const usedHanzi = new Set<string>([target.hanzi]);
-    const usedMeaning = new Set<string>([target.meaning.trim().toLowerCase()]);
-
-    const shuffledTopPool = shuffleArray(topTrapPool);
-    for (const item of shuffledTopPool) {
-      if (chosenDistractors.length >= 3) break;
-      const mKey = item.candidate.meaning.trim().toLowerCase();
-      if (!usedHanzi.has(item.candidate.hanzi) && !usedMeaning.has(mKey)) {
-        chosenDistractors.push(item.candidate);
-        usedHanzi.add(item.candidate.hanzi);
-        usedMeaning.add(mKey);
-      }
-    }
-
-    // Fallback if needed
-    for (const item of scoredCandidates) {
-      if (chosenDistractors.length >= 3) break;
-      const mKey = item.candidate.meaning.trim().toLowerCase();
-      if (!usedHanzi.has(item.candidate.hanzi) && !usedMeaning.has(mKey)) {
-        chosenDistractors.push(item.candidate);
-        usedHanzi.add(item.candidate.hanzi);
-        usedMeaning.add(mKey);
-      }
-    }
+    const chosenDistractors = pickTopDistractors(target, 3);
 
     const dir: 'zh-to-vi' | 'vi-to-zh' =
       directionMode === 'mixed'
@@ -344,4 +472,78 @@ export function generateQuizQuestions(
       options,
     };
   });
+}
+
+/**
+ * Generates a comprehensive Quizlet-style Mixed Test combining:
+ * 1. True / False (with high-confusion distractor pairings when False!)
+ * 2. Multiple Choice (4 high-confusion options)
+ * 3. Written (Type Chinese Hanzi or Pinyin from Vietnamese prompt)
+ */
+export function generateMixedTest(
+  deckCards: VocabCard[],
+  totalCount: number,
+  enabledTypes: {
+    trueFalse: boolean;
+    multipleChoice: boolean;
+    written: boolean;
+  }
+): MixedTestQuestion[] {
+  const activeTypes: ('true-false' | 'multiple-choice' | 'written')[] = [];
+  if (enabledTypes.trueFalse) activeTypes.push('true-false');
+  if (enabledTypes.multipleChoice) activeTypes.push('multiple-choice');
+  if (enabledTypes.written) activeTypes.push('written');
+
+  if (activeTypes.length === 0) {
+    activeTypes.push('multiple-choice');
+  }
+
+  const shuffled = shuffleArray(deckCards);
+  const selected = shuffled.slice(0, Math.min(totalCount, shuffled.length));
+
+  // Group nicely in Quizlet Test order: True/False -> Multiple Choice -> Written
+  const bucketSize = Math.ceil(selected.length / activeTypes.length);
+  const questions: MixedTestQuestion[] = [];
+
+  selected.forEach((target, idx) => {
+    const typeIdx = Math.min(Math.floor(idx / bucketSize), activeTypes.length - 1);
+    const qType = activeTypes[typeIdx];
+
+    if (qType === 'true-false') {
+      const isTruePair = Math.random() < 0.5;
+      const topTrap = pickTopDistractors(target, 2)[0] || target;
+      const shownCard = isTruePair ? target : topTrap;
+      questions.push({
+        id: `test-tf-${target.id}-${idx}`,
+        type: 'true-false',
+        target,
+        shownMeaningCard: shownCard,
+        isTruePair: shownCard.id === target.id,
+      });
+    } else if (qType === 'multiple-choice') {
+      const distractors = pickTopDistractors(target, 3);
+      const options: QuizOption[] = shuffleArray([
+        { card: target, isCorrect: true },
+        ...distractors.map((d) => ({ card: d, isCorrect: false })),
+      ]);
+      questions.push({
+        id: `test-mc-${target.id}-${idx}`,
+        type: 'multiple-choice',
+        quiz: {
+          id: `mc-${target.id}-${idx}`,
+          target,
+          direction: idx % 3 === 0 ? 'vi-to-zh' : 'zh-to-vi',
+          options,
+        },
+      });
+    } else {
+      questions.push({
+        id: `test-wr-${target.id}-${idx}`,
+        type: 'written',
+        target,
+      });
+    }
+  });
+
+  return questions;
 }

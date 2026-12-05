@@ -1,6 +1,6 @@
 export interface VocabCard {
   id: string;
-  deckId: 'dn3-b1' | 'dn3-b2' | 'dn3-b3';
+  deckId: string;
   order: number;
   hanzi: string;
   pinyin: string;
@@ -10,7 +10,8 @@ export interface VocabCard {
 }
 
 export interface StudyDeck {
-  id: 'dn3-b1' | 'dn3-b2' | 'dn3-b3' | 'dn3-all';
+  id: string;
+  courseId: 'dn3' | 'hsk6-u1';
   title: string;
   subtitle: string;
   unit: string;
@@ -20,6 +21,7 @@ export interface StudyDeck {
 export const STUDY_DECKS: StudyDeck[] = [
   {
     id: 'dn3-b1',
+    courseId: 'dn3',
     title: 'Đơn nguyên 3 - Bài đọc 1',
     subtitle: 'Thành ngữ 4 chữ & Từ vựng HSK 4–6 (Bài 1)',
     unit: 'Đơn nguyên 3',
@@ -27,6 +29,7 @@ export const STUDY_DECKS: StudyDeck[] = [
   },
   {
     id: 'dn3-b2',
+    courseId: 'dn3',
     title: 'Đơn nguyên 3 - Bài đọc 2',
     subtitle: 'Thành ngữ, Cố định & Từ vựng HSK 4–6 (Bài 2)',
     unit: 'Đơn nguyên 3',
@@ -34,6 +37,7 @@ export const STUDY_DECKS: StudyDeck[] = [
   },
   {
     id: 'dn3-b3',
+    courseId: 'dn3',
     title: 'Đơn nguyên 3 - Bài đọc 3',
     subtitle: 'Thành ngữ, Cụm 4 chữ & Từ vựng HSK 4–6 (Bài 3)',
     unit: 'Đơn nguyên 3',
@@ -41,6 +45,7 @@ export const STUDY_DECKS: StudyDeck[] = [
   },
   {
     id: 'dn3-all',
+    courseId: 'dn3',
     title: 'Tổng hợp Từ vựng ĐN3 (Trọn bộ)',
     subtitle: 'Ôn tập toàn bộ 3 bài đọc trung cấp Đơn nguyên 3',
     unit: 'Đơn nguyên 3',
