@@ -1,15 +1,14 @@
-// Audio Engine 2.0: Bilingual Mandarin Chinese & Vietnamese Pronunciation
-// Features:
-// - Preloads browser speechSynthesis voices reliably (handles async onvoiceschanged)
-// - Normal (0.9x) and Slow/Clear (0.6x) Mandarin tone playback
-// - CORS/ORB-clean Youdao Dict Audio fallback for Mandarin when device lacks local voice pack
-// - Global speaking state listener so Flashcards & Modes can show live sound-wave animations
+// Audio Engine 2.5 (Mobile-Ready):
+// - Automatic iOS Safari / Android Chrome first-touch audio unlocker
+// - Normal (0.88x) and Slow (0.56x) Mandarin tone playback + Vietnamese TTS
+// - Promise-based `speakTextAsync` for Hands-Free Podcast Study Mode!
 
 type SpeechLang = 'zh-CN' | 'vi-VN';
 type SpeechListener = (speaking: boolean, activeTag?: string) => void;
 
 let currentAudio: HTMLAudioElement | null = null;
 let cachedVoices: SpeechSynthesisVoice[] = [];
+let mobileAudioUnlocked = false;
 const listeners = new Set<SpeechListener>();
 
 function notifyListeners(speaking: boolean, activeTag?: string) {
@@ -32,11 +31,33 @@ function loadVoices(): SpeechSynthesisVoice[] {
   return cachedVoices;
 }
 
-if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-  loadVoices();
-  window.speechSynthesis.onvoiceschanged = () => {
+if (typeof window !== 'undefined') {
+  if ('speechSynthesis' in window) {
     loadVoices();
+    window.speechSynthesis.onvoiceschanged = () => {
+      loadVoices();
+    };
+  }
+
+  // Unlock iOS Safari / Mobile Chrome speechSynthesis & HTMLAudio on very first user touch
+  const unlockOnFirstTouch = () => {
+    if (mobileAudioUnlocked) return;
+    mobileAudioUnlocked = true;
+    try {
+      if ('speechSynthesis' in window) {
+        const silent = new SpeechSynthesisUtterance('');
+        silent.volume = 0;
+        window.speechSynthesis.speak(silent);
+      }
+    } catch {
+      // ignore
+    }
+    window.removeEventListener('touchstart', unlockOnFirstTouch);
+    window.removeEventListener('click', unlockOnFirstTouch);
   };
+
+  window.addEventListener('touchstart', unlockOnFirstTouch, { passive: true });
+  window.addEventListener('click', unlockOnFirstTouch, { passive: true });
 }
 
 export function stopSpeaking() {
@@ -74,35 +95,106 @@ function pickBestVoice(lang: SpeechLang): SpeechSynthesisVoice | undefined {
   );
 }
 
-function playChineseCloudFallback(text: string, rate: number, activeTag?: string) {
-  try {
-    const encoded = encodeURIComponent(text);
-    const url = `https://dict.youdao.com/dictvoice?audio=${encoded}&le=zh`;
-
-    const audio = new Audio(url);
-    audio.playbackRate = Math.max(0.55, Math.min(1.25, rate));
-    currentAudio = audio;
-
-    notifyListeners(true, activeTag);
-    audio.onended = () => {
-      if (currentAudio === audio) currentAudio = null;
-      notifyListeners(false);
-    };
-    audio.onerror = () => {
-      if (currentAudio === audio) currentAudio = null;
-      notifyListeners(false);
-    };
-    audio.play().catch(() => {
-      notifyListeners(false);
-    });
-  } catch {
-    notifyListeners(false);
-  }
-}
-
 export interface SpeakOptions {
   rate?: number;
   tag?: string;
+}
+
+/**
+ * Speaks `text` and resolves when speech finishes (or after a safety timeout so Podcast loops never hang on mobile!).
+ */
+export function speakTextAsync(
+  text: string,
+  lang: SpeechLang = 'zh-CN',
+  options?: SpeakOptions
+): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof window === 'undefined' || !text.trim()) {
+      resolve();
+      return;
+    }
+
+    stopSpeaking();
+
+    const defaultRate = lang === 'zh-CN' ? 0.88 : 1.04;
+    const rate = options?.rate ?? defaultRate;
+    const activeTag = options?.tag ?? 'normal';
+
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      notifyListeners(false);
+      resolve();
+    };
+
+    // Safety cap in case mobile OS speechSynthesis swallows `onend`
+    const safetyMs = Math.max(2500, text.length * 420);
+    const safetyTimer = window.setTimeout(finish, safetyMs);
+
+    const tryCloudChinese = () => {
+      try {
+        const encoded = encodeURIComponent(text);
+        const url = `https://dict.youdao.com/dictvoice?audio=${encoded}&le=zh`;
+        const audio = new Audio(url);
+        audio.playbackRate = Math.max(0.55, Math.min(1.25, rate));
+        currentAudio = audio;
+        notifyListeners(true, activeTag);
+
+        audio.onended = () => {
+          window.clearTimeout(safetyTimer);
+          if (currentAudio === audio) currentAudio = null;
+          finish();
+        };
+        audio.onerror = () => {
+          window.clearTimeout(safetyTimer);
+          if (currentAudio === audio) currentAudio = null;
+          finish();
+        };
+        audio.play().catch(() => {
+          window.clearTimeout(safetyTimer);
+          finish();
+        });
+      } catch {
+        window.clearTimeout(safetyTimer);
+        finish();
+      }
+    };
+
+    if ('speechSynthesis' in window) {
+      const bestVoice = pickBestVoice(lang);
+      if (bestVoice || cachedVoices.length === 0 || lang === 'vi-VN') {
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = lang;
+        utterance.rate = rate;
+        if (bestVoice) utterance.voice = bestVoice;
+
+        utterance.onstart = () => notifyListeners(true, activeTag);
+        utterance.onend = () => {
+          window.clearTimeout(safetyTimer);
+          finish();
+        };
+        utterance.onerror = () => {
+          window.clearTimeout(safetyTimer);
+          if (lang === 'zh-CN') {
+            tryCloudChinese();
+          } else {
+            finish();
+          }
+        };
+
+        window.speechSynthesis.speak(utterance);
+        return;
+      }
+    }
+
+    if (lang === 'zh-CN') {
+      tryCloudChinese();
+    } else {
+      window.clearTimeout(safetyTimer);
+      finish();
+    }
+  });
 }
 
 export function speakText(
@@ -110,42 +202,5 @@ export function speakText(
   lang: SpeechLang = 'zh-CN',
   options?: SpeakOptions
 ) {
-  if (typeof window === 'undefined' || !text.trim()) return;
-
-  stopSpeaking();
-
-  const defaultRate = lang === 'zh-CN' ? 0.88 : 1.02;
-  const rate = options?.rate ?? defaultRate;
-  const activeTag = options?.tag ?? 'normal';
-
-  if ('speechSynthesis' in window) {
-    const bestVoice = pickBestVoice(lang);
-
-    // Always try Web Speech API if matching voice exists OR if lang is vi-VN (letting OS handle Vietnamese TTS cleanly without ORB errors)
-    if (bestVoice || cachedVoices.length === 0 || lang === 'vi-VN') {
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = lang;
-      utterance.rate = rate;
-      if (bestVoice) {
-        utterance.voice = bestVoice;
-      }
-
-      utterance.onstart = () => notifyListeners(true, activeTag);
-      utterance.onend = () => notifyListeners(false);
-      utterance.onerror = () => {
-        if (lang === 'zh-CN') {
-          playChineseCloudFallback(text, rate, activeTag);
-        } else {
-          notifyListeners(false);
-        }
-      };
-
-      window.speechSynthesis.speak(utterance);
-      return;
-    }
-  }
-
-  if (lang === 'zh-CN') {
-    playChineseCloudFallback(text, rate, activeTag);
-  }
+  void speakTextAsync(text, lang, options);
 }

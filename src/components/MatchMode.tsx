@@ -335,7 +335,7 @@ export default function MatchMode({
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4">
+        <div className="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 gap-2 sm:gap-3.5">
           {tiles.map((tile) => {
             const isMatched = matchedCardIds.has(tile.cardId);
             const isSelected = selectedTile?.tileId === tile.tileId;
@@ -346,9 +346,9 @@ export default function MatchMode({
               return (
                 <div
                   key={tile.tileId}
-                  className="min-h-[120px] sm:min-h-[138px] rounded-2xl border border-dashed border-emerald-500/20 bg-emerald-500/5 flex items-center justify-center opacity-25 scale-95 transition-all duration-300 pointer-events-none"
+                  className="min-h-[96px] sm:min-h-[132px] rounded-2xl border border-dashed border-emerald-500/20 bg-emerald-500/5 flex items-center justify-center opacity-25 scale-95 transition-all duration-300 pointer-events-none"
                 >
-                  <span className="text-xs font-bold text-emerald-400">✓ Đã ghép</span>
+                  <span className="text-[11px] font-bold text-emerald-400">✓</span>
                 </div>
               );
             }
@@ -370,16 +370,16 @@ export default function MatchMode({
               <button
                 key={tile.tileId}
                 onClick={() => handleTileClick(tile)}
-                className={`min-h-[120px] sm:min-h-[138px] p-3.5 sm:p-4 rounded-2xl border-2 flex flex-col items-center justify-center text-center transition-all duration-150 cursor-pointer select-none ${tileClasses}`}
+                className={`min-h-[96px] sm:min-h-[132px] p-2 sm:p-4 rounded-2xl border-2 flex flex-col items-center justify-center text-center transition-all duration-150 cursor-pointer select-none active:scale-95 ${tileClasses}`}
               >
                 {tile.side === 'term' ? (
                   <>
-                    <div className="font-hanzi text-xl sm:text-2xl font-bold leading-snug mb-1">
+                    <div className="font-hanzi text-base sm:text-2xl font-bold leading-snug mb-0.5 sm:mb-1">
                       {tile.card.hanzi}
                     </div>
                     {showPinyin && (
                       <div
-                        className={`text-xs font-medium ${
+                        className={`text-[10px] sm:text-xs font-medium leading-tight ${
                           darkMode ? 'text-indigo-300' : 'text-indigo-600'
                         }`}
                       >
@@ -388,7 +388,7 @@ export default function MatchMode({
                     )}
                   </>
                 ) : (
-                  <div className="text-xs sm:text-sm font-semibold leading-relaxed line-clamp-4">
+                  <div className="text-[11px] sm:text-sm font-semibold leading-snug line-clamp-4">
                     {tile.card.meaning}
                   </div>
                 )}

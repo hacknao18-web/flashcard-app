@@ -1,0 +1,19 @@
+{
+  "name": "VocaFlip — Học Từ Vựng Tiếng Trung & HSK 6",
+  "short_name": "VocaFlip",
+  "description": "Ứng dụng học từ vựng Tiếng Trung & HSK 6 đa chế độ chuẩn Quizlet Plus (Flashcards 3D, Trắc nghiệm bẫy nhiễu, Ghép thẻ, Gõ từ, SRS & Nét viết chữ Hán).",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0a092d",
+  "theme_color": "#0a092d",
+  "icons": [
+    {
+      "src": "./app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

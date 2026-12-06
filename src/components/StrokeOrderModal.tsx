@@ -301,7 +301,7 @@ export default function StrokeOrderModal({
         {/* Mi Zi Ge (米字格) Rice Grid Canvas */}
         <div className="flex flex-col items-center">
           <div
-            className={`relative w-[244px] h-[244px] rounded-2xl border-2 overflow-hidden flex items-center justify-center shadow-inner ${
+            className={`relative w-[244px] h-[244px] rounded-2xl border-2 overflow-hidden flex items-center justify-center shadow-inner touch-none select-none ${
               darkMode
                 ? 'bg-[#10132b] border-[#3d4a75]'
                 : 'bg-[#fcfdff] border-indigo-200'
@@ -351,7 +351,7 @@ export default function StrokeOrderModal({
             </svg>
 
             {/* HanziWriter SVG Target */}
-            <div ref={writerContainerRef} className="relative z-10 cursor-crosshair" />
+            <div ref={writerContainerRef} className="relative z-10 cursor-crosshair touch-none" />
           </div>
 
           {/* Stroke Count & Radical Legend */}
