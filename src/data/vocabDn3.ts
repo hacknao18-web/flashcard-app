@@ -11,7 +11,7 @@ export interface VocabCard {
 
 export interface StudyDeck {
   id: string;
-  courseId: 'dn3' | 'hsk6-u1';
+  courseId: 'dn3' | 'dn4' | 'dn5' | 'hsk6-u1';
   title: string;
   subtitle: string;
   unit: string;

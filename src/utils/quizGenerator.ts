@@ -291,6 +291,94 @@ const SEMANTIC_CLUSTERS: string[][] = [
     'hsk6-l03-34', // 仍旧 - vẫn
     'hsk6-l04-37', // 毫无 - không một chút
   ],
+
+  // ================= DN4 & DN5 HIGH-CONFUSION CLUSTERS =================
+  // Gia đình sum họp, ấm áp vs trống trải, cô đơn (ĐN4)
+  [
+    'dn4-b1-01', // 天伦之乐 - Niềm vui sum họp gia đình
+    'dn4-b2-01', // 其乐融融 - Vui vẻ hòa thuận, không khí gia đình ấm áp
+    'dn4-b2-02', // 难得一聚 - Hiếm hoi mới có dịp sum họp
+    'dn4-b2-21', // 团聚 - Đoàn tụ
+    'dn4-b3-25', // 空无一人 - Không một bóng người (bẫy trái nghĩa!)
+    'dn4-b2-19', // 空落落 - Trống trải, hụt hẫng
+    'dn4-b2-23', // 单独 - Đơn lẻ, một mình
+  ],
+  // Sững sờ, kinh ngạc, xấu hổ, phấn chấn, căng thẳng (ĐN4)
+  [
+    'dn4-b1-02', // 目瞪口呆 - Sững sờ đến trợn mắt há miệng
+    'dn4-b3-02', // 大吃一惊 - Giật nảy mình, vô cùng kinh ngạc
+    'dn4-b1-03', // 无地自容 - Xấu hổ đến mức không còn chỗ dung thân
+    'dn4-b3-04', // 精神振奋 - Tinh thần phấn chấn
+    'dn4-b3-29', // 异常紧张 - Căng thẳng bất thường
+    'dn4-b1-19', // 惊觉 - Chợt nhận ra, bừng tỉnh
+    'dn4-b2-13', // 怯怯地 - Rụt rè, dè dặt
+  ],
+  // Làm ẩu, hời hợt, bất cẩn vs tỉ mỉ hoàn thiện, làm thật (ĐN4)
+  [
+    'dn4-b1-04', // 粗制滥造 - Làm ẩu, làm cẩu thả, chất lượng kém
+    'dn4-b1-05', // 漫不经心 - Hời hợt, không để tâm
+    'dn4-b1-06', // 精益求精 - Không ngừng hoàn thiện, làm tốt rồi vẫn muốn tốt hơn (bẫy trái nghĩa!)
+    'dn4-b1-17', // 消极应付 - Đối phó thụ động
+    'dn4-b1-16', // 粗活 - Việc làm thô, làm ẩu
+    'dn4-b1-15', // 软料 - Vật liệu kém, vật liệu mềm
+    'dn4-b3-21', // 粗心 - Bất cẩn, cẩu thả
+    'dn4-b3-22', // 贪心 - Tham lam (cùng chữ 心!)
+    'dn4-b3-23', // 动真格 - Làm thật, ra tay nghiêm túc
+  ],
+  // Nhóm từ có chữ 手 cực dễ nhầm trong ĐN4 Bài 3!
+  [
+    'dn4-b3-12', // 老手 - Tay lão luyện, người có kinh nghiệm
+    'dn4-b3-16', // 转手 - Sang tay, chuyển cho người khác
+    'dn4-b3-18', // 得手 - Ra tay thành công (việc xấu)
+    'dn4-b3-19', // 下手 - Ra tay (làm việc xấu)
+    'dn4-b3-01', // 信手可得 - Dễ dàng có được, dễ ra tay đạt được
+  ],
+  // Xu thế kinh tế, phát triển, thụt lùi, thị phần, đầu tư (ĐN5)
+  [
+    'dn5-b1-01', // 人均收入 - Thu nhập bình quân đầu người
+    'dn5-b1-02', // 总的趋势 - Xu thế chung, xu hướng tổng thể
+    'dn5-b1-03', // 取得进步 - Đạt được tiến bộ
+    'dn5-b1-04', // 普遍现象 - Hiện tượng phổ biến
+    'dn5-b1-05', // 倒退现象 / 出现倒退 - Hiện tượng thụt lùi
+    'dn5-b1-06', // 市场份额 - Thị phần
+    'dn5-b1-07', // 经济实力 - Thực lực kinh tế
+    'dn5-b1-08', // 主要途径 - Con đường / phương thức chủ yếu
+    'dn5-b1-09', // 快速发展 - Phát triển nhanh
+    'dn5-b1-34', // 经济转轨 - Chuyển đổi cơ cấu kinh tế
+    'dn5-b1-30', // 不景气 - Suy thoái, ảm đạm (kinh tế)
+    'dn5-b1-42', // 相对富裕 - Tương đối giàu có
+  ],
+  // Các chỉ số thống kê xã hội ĐN5 (tỷ lệ, tuổi thọ, HDI, FDI, chuẩn nghèo)
+  [
+    'dn5-b1-18', // 预期寿命 - Tuổi thọ dự kiến / tuổi thọ trung bình
+    'dn5-b1-19', // 识字率 - Tỷ lệ biết chữ
+    'dn5-b1-20', // 死亡率 - Tỷ lệ tử vong
+    'dn5-b1-25', // 功能性文盲 - Mù chữ chức năng
+    'dn5-b1-26', // 贫困线 - Chuẩn nghèo
+    'dn5-b1-27', // 人类发展指数 - Chỉ số phát triển con người (HDI)
+    'dn5-b1-32', // 扩大全球市场 - Mở rộng thị trường toàn cầu
+    'dn5-b1-33', // 外商直接投资 - Đầu tư trực tiếp nước ngoài (FDI)
+    'dn5-b1-43', // 受教育程度 - Trình độ giáo dục
+    'dn5-b1-38', // 发言权 - Quyền lên tiếng, quyền quyết định
+    'dn5-b1-10', // 受益者 - Người / nhóm được hưởng lợi
+  ],
+  // Động từ học thuật – báo chí ĐN5 (nâng cao, giảm xuống, cải thiện, thay thế, vạch rõ, đột phá, mở ra)
+  [
+    'dn5-b1-11', // 发布 - Công bố
+    'dn5-b1-12', // 描述 - Mô tả
+    'dn5-b1-13', // 提高 - Nâng cao, tăng lên
+    'dn5-b1-14', // 下降 - Giảm xuống
+    'dn5-b1-21', // 衡量 - Đánh giá, đo lường
+    'dn5-b1-22', // 改善 - Cải thiện
+    'dn5-b1-28', // 倒退 - Thụt lùi
+    'dn5-b1-31', // 控制 - Kiểm soát
+    'dn5-b1-35', // 差距 - Khoảng cách, chênh lệch
+    'dn5-b1-36', // 取代 - Thay thế
+    'dn5-b1-37', // 揭示 - Vạch rõ, làm lộ ra
+    'dn5-b1-39', // 青睐 - Được ưu ái, được coi trọng
+    'dn5-b1-40', // 突破 - Đột phá
+    'dn5-b1-41', // 开辟 - Mở ra (con đường, lĩnh vực mới)
+  ],
 ];
 
 function stripPinyinTones(pinyin: string): string {
@@ -321,11 +409,13 @@ export function scoreDistractor(target: VocabCard, candidate: VocabCard): number
 
   let score = 0;
 
-  // Prefer distractors from the same course (DN3 with DN3, HSK6 with HSK6) so style & format match seamlessly!
-  const targetCourse = target.deckId.startsWith('hsk6') ? 'hsk6' : 'dn3';
-  const candCourse = candidate.deckId.startsWith('hsk6') ? 'hsk6' : 'dn3';
-  if (targetCourse === candCourse) {
-    score += 25;
+  // Prefer distractors from the same course (e.g. dn3, dn4, dn5, or hsk6) and same textbook series!
+  const targetPrefix = target.deckId.split('-')[0]; // 'dn3' | 'dn4' | 'dn5' | 'hsk6'
+  const candPrefix = candidate.deckId.split('-')[0];
+  if (targetPrefix === candPrefix) {
+    score += 28;
+  } else if (targetPrefix.startsWith('dn') && candPrefix.startsWith('dn')) {
+    score += 16;
   }
 
   // 1. Exact same character length
